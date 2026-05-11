@@ -1,0 +1,200 @@
+FROM ubuntu:22.04
+
+WORKDIR /app/ThreadFuzzer
+ARG BASE_DIR=/app/ThreadFuzzer
+ENV BASE_DIR=${BASE_DIR}
+ENV DEBIAN_FRONTEND=noninteractive
+
+# TODO: Pin the exact versions used
+RUN apt-get update && apt-get -y install --no-install-recommends \
+    apt-utils \
+    autoconf \
+    autogen \
+    automake \
+    bear \
+    build-essential \
+    ca-certificates \
+    catch2 \
+    clang \
+    cmake \
+    curl \
+    dbus-x11 \
+    doxygen \
+    flex \
+    g++ \
+    git \
+    graphviz \
+    libavahi-client-dev \
+    libavahi-common-dev \
+    libboost-dev \
+    libboost-filesystem-dev \
+    libboost-system-dev \
+    libboost-test-dev \
+    libc-ares-dev \
+    libcanberra-gtk-module \
+    libcanberra-gtk3-module \
+    libcap-dev \
+    libcpputest-dev \
+    libevent-dev \
+    libgcrypt-dev \
+    libglib2.0-dev \
+    libgtest-dev \
+    libibverbs-dev \
+    libncurses-dev \
+    libnetfilter-queue-dev \
+    libpcap-dev \
+    libreadline-dev \
+    libspdlog-dev \
+    libspeexdsp-dev \
+    libssl-dev \
+    libtool \
+    libzmq3-dev \
+    lsb-release \
+    nano \
+    ninja-build \
+    openssl \
+    pip \
+    pkg-config \
+    procps \
+    psmisc \
+    python3 \
+    python3-sip-dev \
+    python3-sphinx \
+    python3-sphinx-rtd-theme \
+    python3.11 \
+    python3.11-dev \
+    python3.11-venv \
+    qt5-qmake \
+    qtbase5-dev \
+    qtbase5-dev-tools \
+    qtchooser \
+    qtmultimedia5-dev \
+    qttools5-dev \
+    sudo \
+    virtualenv \
+    wget \
+    && apt-get clean && rm -rf /var/lib/apt/lists/*
+
+# Use a single core to build by default
+ARG BUILD_CORES=1
+RUN echo "==================================================" \
+ && echo " NOTICE: You are using ${BUILD_CORES} cores!" \
+ && echo "=================================================="
+
+ENV CC=clang
+ENV CXX=clang++
+
+### Install third-party tools
+## Install spdlog
+RUN git clone https://github.com/crayzeewulf/libserial.git
+WORKDIR /app/ThreadFuzzer/libserial
+RUN ./compile.sh
+WORKDIR /app/ThreadFuzzer/libserial/build
+RUN make -j${BUILD_CORES} install
+WORKDIR /app/ThreadFuzzer
+
+## Install NLOHMANN JSON
+RUN git clone https://github.com/nlohmann/json.git
+WORKDIR /app/ThreadFuzzer/json
+RUN git checkout tags/v3.12.0 && mkdir -p build
+WORKDIR /app/ThreadFuzzer/json/build
+RUN cmake .. && make -j${BUILD_CORES} && make install && ldconfig
+WORKDIR /app/ThreadFuzzer
+
+## Install libzmq
+RUN git clone https://github.com/zeromq/libzmq.git
+WORKDIR /app/ThreadFuzzer/libzmq
+RUN ./autogen.sh && ./configure && make -j${BUILD_CORES} && make install && ldconfig
+WORKDIR /app/ThreadFuzzer
+
+## Install cppzmq
+RUN git clone https://github.com/zeromq/cppzmq.git
+WORKDIR /app/ThreadFuzzer/cppzmq
+RUN mkdir -p build
+WORKDIR /app/ThreadFuzzer/cppzmq/build
+RUN cmake -DCPPZMQ_BUILD_TESTS=OFF .. && make -j${BUILD_CORES} && make install
+WORKDIR /app/ThreadFuzzer
+
+### Copy and build the common directory
+COPY common/Coverage_Instrumentation/ ./common/Coverage_Instrumentation/
+COPY common/ZMQ/ ./common/ZMQ/
+COPY common/shm/*.cpp ./common/shm/
+COPY common/shm/*.h ./common/shm/
+COPY common/shm/*.txt ./common/shm/
+
+## Set the correct path to shm config file
+ARG fuzz_config_file_path=/app/ThreadFuzzer/common/shm/config.json
+RUN sed -i "s|FUZZ_CONFIG_PATH_PLACEHOLDER|$fuzz_config_file_path|g" common/shm/fuzz_config.h
+
+## Build the common dir
+WORKDIR /app/ThreadFuzzer/common/shm
+RUN rm -rf build && mkdir -p build
+WORKDIR /app/ThreadFuzzer/common/shm/build
+RUN cmake .. && make -j${BUILD_CORES}
+
+WORKDIR /app/ThreadFuzzer/common/Coverage_Instrumentation
+RUN rm -rf build && mkdir -p build
+WORKDIR /app/ThreadFuzzer/common/Coverage_Instrumentation/build
+RUN cmake .. && make -j${BUILD_CORES}
+
+WORKDIR /app/ThreadFuzzer/common/ZMQ/ZMQ_Client
+RUN rm -rf build && mkdir -p build
+WORKDIR /app/ThreadFuzzer/common/ZMQ/ZMQ_Client/build
+RUN cmake .. && make -j${BUILD_CORES}
+
+WORKDIR /app/ThreadFuzzer/common/ZMQ/ZMQ_Server
+RUN rm -rf build && mkdir -p build
+WORKDIR /app/ThreadFuzzer/common/ZMQ/ZMQ_Server/build
+RUN cmake .. && make -j${BUILD_CORES}
+
+WORKDIR /app/ThreadFuzzer
+
+### Copy and build the third-party directory
+COPY third-party/ ./third-party/
+
+## Wireshark
+WORKDIR /app/ThreadFuzzer/third-party/wdissector/libs/wireshark
+RUN rm -rf build && mkdir -p build
+WORKDIR /app/ThreadFuzzer/third-party/wdissector/libs/wireshark/build
+RUN cmake .. && make -j${BUILD_CORES}
+
+## WDissector
+WORKDIR /app/ThreadFuzzer/third-party/wdissector
+RUN rm -rf build && mkdir -p build
+WORKDIR /app/ThreadFuzzer/third-party/wdissector/build
+RUN cmake .. && make -j${BUILD_CORES}
+
+## OpenThread
+WORKDIR /app/ThreadFuzzer/third-party
+RUN git clone https://github.com/openthread/openthread.git \
+    && git clone https://github.com/openthread/openthread.git badthread
+ARG OT_CHECKOUT_TAG="thread-reference-20230706"
+RUN git -C "openthread" checkout "$OT_CHECKOUT_TAG" && \
+    git -C "badthread" checkout "$OT_CHECKOUT_TAG"
+WORKDIR /app/ThreadFuzzer/third-party/openthread
+RUN git apply --ignore-whitespace ../patches/openthread.patch &&\
+    CFLAGS="${CFLAGS} -g -fsanitize=address -fsanitize-coverage=edge,no-prune,trace-pc-guard" \
+    CXXFLAGS="${CXXFLAGS} -g -fsanitize=address -fsanitize-coverage=edge,no-prune,trace-pc-guard" \
+    bear -- ./script/cmake-build simulation -DOT_FULL_LOGS=ON -DOT_THREAD_VERSION=1.3
+WORKDIR /app/ThreadFuzzer/third-party/badthread
+RUN git apply --ignore-whitespace ../patches/badthread.patch && \
+    CFLAGS="${CFLAGS} -g -fsanitize=address -fsanitize-coverage=edge,no-prune,trace-pc-guard" \
+    CXXFLAGS="${CXXFLAGS} -g -fsanitize=address -fsanitize-coverage=edge,no-prune,trace-pc-guard" \
+    bear -- ./script/cmake-build simulation -DOT_FULL_LOGS=ON -DOT_THREAD_VERSION=1.3
+WORKDIR /app/ThreadFuzzer
+
+### ThreadFuzzer
+COPY src/ ./src/
+COPY include/ ./include/
+COPY CMakeLists.txt ./
+RUN mkdir -p build
+WORKDIR /app/ThreadFuzzer/build
+RUN cmake .. && make -j${BUILD_CORES}
+
+## Preparation for the runtime
+WORKDIR /app/ThreadFuzzer
+COPY common/shm/config.json ./common/shm/config.json
+COPY configs/ ./configs/
+COPY crashing_seeds/ ./crashing_seeds/
+COPY scripts/ ./scripts/
+COPY bin/ ./bin/

@@ -1,0 +1,15 @@
+{
+    "fuzzing_strategies": [
+        "RANDOM_FUZZING"
+    ],
+    "use_coverage_logging": true,
+    "coverage_log_path": "coverage_log/",
+    "use_coverage_feedback": true,
+    "use_probability_resets": true,
+    "beta": 4,
+    "init_prob_mult_factor": 2,
+    "mutation_prob": 100,
+    "skip_prob": 0,
+    "total_iterations": 10000,
+    "coverage_tracking_order": ["DUT", "PG"]
+}

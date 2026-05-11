@@ -1,0 +1,51 @@
+{
+    "patches": [
+        {
+            "layer": 0,
+            "packet_summary": "Data Response, Bad FCS",
+            "lives_left": 2,
+            "mutations": [
+                {
+                    "field": {
+                        "field_name": "thread_nwd.tlv.stable",
+                        "index": 1
+                    },
+                    "new_value": 0
+                },
+                {
+                    "field": {
+                        "field_name": "mle.tlv.source_addr",
+                        "index": 0
+                    },
+                    "new_value": 65535
+                }
+            ]
+        },
+        {
+            "layer": 0,
+            "packet_summary": "Data Response, Bad FCS",
+            "mutations": [
+                {
+                    "field": {
+                        "field_name": "thread_nwd.tlv.len",
+                        "index": 0
+                    },
+                    "new_value": 255
+                }
+            ]
+        },
+        {
+            "layer": 0,
+            "packet_summary": "Child Update Response, Bad FCS",
+            "mutations": [
+                {
+                    "field": {
+                        "field_name": "mle.tlv.leader_data.partition_id",
+                        "index": 0
+                    },
+                    "new_value": 857669504
+                }
+            ]
+        }
+    ]
+}

@@ -1,0 +1,45 @@
+{
+    "patches": [
+        {
+            "layer": 0,
+            "packet_summary": "Child ID Response, Bad FCS",
+            "mutations": [
+                {
+                    "field": {
+                        "field_name": "mle.tlv.leader_data.partition_id",
+                        "index": 0
+                    },
+                    "new_value": 3048340296
+                },
+                {
+                    "field": {
+                        "field_name": "thread_nwd.tlv.len",
+                        "index": 1
+                    },
+                    "new_value": 133
+                },
+                {
+                    "field": {
+                        "field_name": "thread_nwd.tlv.stable",
+                        "index": 1
+                    },
+                    "new_value": 0
+                }
+            ]
+        },
+        {
+            "layer": 0,
+            "packet_summary": "Child ID Request, Bad FCS",
+            "mutations": [
+                {
+                    "field": {
+                        "field_name": "mle.tlv.mode.nwk_data",
+                        "index": 0
+                    },
+                    "new_value": 0
+                }
+            ]
+        }
+    ]
+}
+
